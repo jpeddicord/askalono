@@ -35,7 +35,6 @@ impl Store {
         }
 
         let cr = CacheReader::new(readable)?;
-
         let (_, store) = Self::unpack_iter(cr)?;
         Ok(store)
     }
@@ -71,6 +70,9 @@ impl Store {
     }
 }
 
+/// `msgpacker` only supports byte slices or an iterator over individual bytes,
+/// so this just implements an iterator over the compressed cache file which
+/// is pretty terrible, so might be worth just decoding the entire file at once
 struct CacheReader<'r, R> {
     buf: [u8; 8 * 1024],
     #[cfg(not(feature = "gzip"))]
@@ -79,6 +81,8 @@ struct CacheReader<'r, R> {
     inner: flate2::read::GzDecoder<R>,
     index: usize,
     len: usize,
+    #[cfg(feature = "gzip")]
+    _marker: std::marker::PhantomData<&'r ()>,
 }
 
 impl<R: Read + Sized> CacheReader<'_, R> {
@@ -96,6 +100,8 @@ impl<R: Read + Sized> CacheReader<'_, R> {
             buf,
             len,
             index: 0,
+            #[cfg(feature = "gzip")]
+            _marker: Default::default(),
         })
     }
 }

@@ -8,63 +8,11 @@ use std::{
 
 #[derive(PartialEq, Clone, Debug, serde::Deserialize, serde::Serialize)]
 pub struct NgramSet {
-    map: HashMap<String, u32>,
+    pub(crate) map: HashMap<String, u32>,
     // once Rust supports it, it'd be nice to make this
     // a type parameter & specialize
-    n: u8,
-    size: usize,
-}
-
-// msgpacker::MsgPacker apparently doesn't implement u8 correctly, thus the manual impls
-impl msgpacker::Packable for NgramSet {
-    fn pack<T>(&self, buf: &mut T) -> usize
-    where
-        T: Extend<u8>,
-    {
-        let mut n = 0;
-
-        n += self.map.pack(buf);
-        n += self.n.pack(buf);
-        n += self.size.pack(buf);
-
-        n
-    }
-}
-
-impl msgpacker::Unpackable for NgramSet {
-    type Error = msgpacker::Error;
-
-    fn unpack(mut buf: &[u8]) -> Result<(usize, Self), Self::Error> {
-        let mut n = 0;
-
-        let (r, map) = HashMap::<String, u32>::unpack(buf)?;
-        n += r;
-        buf = &buf[r..];
-        let (r, ns) = u8::unpack(buf)?;
-        n += r;
-        buf = &buf[r..];
-        let (r, size) = usize::unpack(buf)?;
-        n += r;
-
-        Ok((n, Self { map, n: ns, size }))
-    }
-
-    fn unpack_iter<I>(bytes: I) -> Result<(usize, Self), Self::Error>
-    where
-        I: IntoIterator<Item = u8>,
-    {
-        let mut n = 0;
-        let mut buf = bytes.into_iter();
-
-        let (r, map) = HashMap::<String, u32>::unpack_iter(&mut buf)?;
-        n += r;
-        let (r, ns) = u8::unpack_iter(&mut buf)?;
-        n += r;
-        let (r, size) = usize::unpack_iter(buf)?;
-        n += r;
-
-        Ok((n, Self { map, n: ns, size }))
-    }
+    pub(crate) n: u8,
+    pub(crate) size: usize,
 }
 
 impl NgramSet {
