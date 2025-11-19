@@ -24,6 +24,53 @@ pub enum LicenseType {
     Alternate,
 }
 
+impl LicenseType {
+    #[inline]
+    fn do_unpack(s: &str) -> Result<Self, msgpacker::Error> {
+        let lt = match s {
+            "original" => Self::Original,
+            "header" => Self::Header,
+            "alternate" => Self::Alternate,
+            _ => return Err(msgpacker::Error::InvalidEnumVariant),
+        };
+        Ok(lt)
+    }
+}
+
+impl msgpacker::Packable for LicenseType {
+    fn pack<T>(&self, buf: &mut T) -> usize
+    where
+        T: Extend<u8>,
+    {
+        let s = match self {
+            Self::Original => "original",
+            Self::Header => "header",
+            Self::Alternate => "alternate",
+        };
+
+        s.pack(buf)
+    }
+}
+
+impl msgpacker::Unpackable for LicenseType {
+    type Error = msgpacker::Error;
+
+    fn unpack(buf: &[u8]) -> Result<(usize, Self), Self::Error> {
+        let (read, s) = String::unpack(buf)?;
+        let this = Self::do_unpack(&s)?;
+        Ok((read, this))
+    }
+
+    fn unpack_iter<I>(bytes: I) -> Result<(usize, Self), Self::Error>
+    where
+        I: IntoIterator<Item = u8>,
+    {
+        let (read, s) = String::unpack_iter(bytes)?;
+        let this = Self::do_unpack(&s)?;
+        Ok((read, this))
+    }
+}
+
 impl fmt::Display for LicenseType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -74,12 +121,116 @@ impl fmt::Display for LicenseType {
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TextData {
     match_data: NgramSet,
     lines_view: (usize, usize),
     lines_normalized: Option<Vec<String>>,
     text_processed: Option<String>,
+}
+
+// Sadly Vec<Un/Packable> is not implemented
+// <https://github.com/codx-dev/msgpacker/pull/15>, thus the manual implementation
+impl msgpacker::Packable for TextData {
+    fn pack<T>(&self, buf: &mut T) -> usize
+    where
+        T: Extend<u8>,
+    {
+        let mut n = 0;
+
+        n += self.match_data.pack(buf);
+        n += self.lines_view.pack(buf);
+
+        if let Some(ln) = &self.lines_normalized {
+            n += msgpacker::pack_array(buf, ln);
+        } else {
+            // Format is not publicly exposed :-/
+            buf.extend(std::iter::once(0xc0));
+            n += 1;
+        }
+
+        n += self.text_processed.pack(buf);
+
+        n
+    }
+}
+
+impl msgpacker::Unpackable for TextData {
+    type Error = msgpacker::Error;
+
+    fn unpack(mut buf: &[u8]) -> Result<(usize, Self), Self::Error> {
+        let mut n = 0;
+
+        let (r, match_data) = NgramSet::unpack(buf)?;
+        n += r;
+        buf = &buf[r..];
+        let (r, lines_view) = <(usize, usize)>::unpack(buf)?;
+        n += r;
+        buf = &buf[r..];
+
+        let lines_normalized = if buf.is_empty() {
+            return Err(msgpacker::Error::BufferTooShort);
+        } else if buf[0] == 0xc0 {
+            n += 1;
+            buf = &buf[1..];
+            None
+        } else {
+            let (r, ln) = msgpacker::unpack_array(buf)?;
+            n += r;
+            buf = &buf[r..];
+            Some(ln)
+        };
+
+        let (r, text_processed) = Option::<String>::unpack(buf)?;
+        n += r;
+
+        Ok((
+            n,
+            Self {
+                match_data,
+                lines_view,
+                lines_normalized,
+                text_processed,
+            },
+        ))
+    }
+
+    fn unpack_iter<I>(bytes: I) -> Result<(usize, Self), Self::Error>
+    where
+        I: IntoIterator<Item = u8>,
+    {
+        let mut n = 0;
+        let mut buf = bytes.into_iter().peekable();
+
+        let (r, match_data) = NgramSet::unpack_iter(&mut buf)?;
+        n += r;
+        let (r, lines_view) = <(usize, usize)>::unpack_iter(&mut buf)?;
+        n += r;
+
+        let Some(maybe_nil) = buf.peek().copied() else {
+            return Err(msgpacker::Error::BufferTooShort);
+        };
+        let lines_normalized = if maybe_nil == 0xc0 {
+            None
+        } else {
+            let (r, ln) = msgpacker::unpack_array_iter(&mut buf)?;
+            n += r;
+            Some(ln)
+        };
+
+        let (r, text_processed) = Option::<String>::unpack_iter(buf)?;
+        n += r;
+
+        Ok((
+            n,
+            Self {
+                match_data,
+                lines_view,
+                lines_normalized,
+                text_processed,
+            },
+        ))
+    }
 }
 
 const TEXTDATA_TEXT_ERROR: &str = "TextData does not have original text";

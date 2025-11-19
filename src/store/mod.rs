@@ -4,6 +4,7 @@
 mod analyze;
 mod base;
 mod cache;
+mod msgpack;
 
 #[cfg(feature = "spdx")]
 mod spdx;

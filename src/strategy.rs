@@ -112,7 +112,7 @@ impl<'a> ScanStrategy<'a> {
     ///
     /// By default, the strategy has conservative defaults and won't perform
     /// any deeper investigaton into the contents of files.
-    pub fn new(store: &'a Store) -> ScanStrategy<'a> {
+    pub fn new(store: &'a Store) -> Self {
         Self {
             store,
             mode: ScanMode::Elimination,
@@ -123,7 +123,9 @@ impl<'a> ScanStrategy<'a> {
             step_size: 5,
         }
     }
+}
 
+impl ScanStrategy<'_> {
     /// Set the scanning mode.
     ///
     /// See ScanMode for a description of options. The default mode is
@@ -196,14 +198,14 @@ impl<'a> ScanStrategy<'a> {
     /// preferences.
     ///
     /// Returns a `ScanResult` containing all discovered information.
-    pub fn scan(&self, text: &TextData) -> Result<ScanResult, Error> {
+    pub fn scan(&'_ self, text: &TextData) -> Result<ScanResult<'_>, Error> {
         match self.mode {
             ScanMode::Elimination => Ok(self.scan_elimination(text)),
             ScanMode::TopDown => Ok(self.scan_topdown(text)),
         }
     }
 
-    fn scan_elimination(&self, text: &TextData) -> ScanResult {
+    fn scan_elimination(&'_ self, text: &TextData) -> ScanResult<'_> {
         let mut analysis = self.store.analyze(text);
         let score = analysis.score;
         let mut license = None;
@@ -270,7 +272,7 @@ impl<'a> ScanStrategy<'a> {
         }
     }
 
-    fn scan_topdown(&self, text: &TextData) -> ScanResult {
+    fn scan_topdown(&'_ self, text: &TextData) -> ScanResult<'_> {
         let (_, text_end) = text.lines_view();
         let mut containing = Vec::new();
 
@@ -296,10 +298,10 @@ impl<'a> ScanStrategy<'a> {
     }
 
     fn topdown_find_contained_license(
-        &self,
+        &'_ self,
         text: &TextData,
         starting_at: usize,
-    ) -> Option<ContainedResult> {
+    ) -> Option<ContainedResult<'_>> {
         let (_, text_end) = text.lines_view();
         let mut found: (usize, usize, Option<Match<'_>>) = (0, 0, None);
 

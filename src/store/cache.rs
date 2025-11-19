@@ -5,8 +5,7 @@ use std::{io::copy, io::prelude::*};
 
 use anyhow::Error;
 use log::info;
-use rmp_serde::Serializer;
-use serde::Serialize;
+use msgpacker::{Packable, Unpackable};
 
 use crate::store::base::Store;
 
@@ -35,12 +34,9 @@ impl Store {
             );
         }
 
-        #[cfg(not(feature = "gzip"))]
-        let dec = zstd::Decoder::new(readable)?;
-        #[cfg(feature = "gzip")]
-        let dec = flate2::read::GzDecoder::new(readable);
+        let cr = CacheReader::new(readable)?;
 
-        let store = rmp_serde::decode::from_read(dec)?;
+        let (_, store) = Self::unpack_iter(cr)?;
         Ok(store)
     }
 
@@ -55,8 +51,7 @@ impl Store {
         let buf = {
             // This currently sits around 3.7MiB, so go up to 4 to fit comfortably
             let mut buf = Vec::with_capacity(4 * 1024 * 1024);
-            let mut serializer = Serializer::new(&mut buf);
-            self.serialize(&mut serializer)?;
+            self.pack(&mut buf);
             buf
         };
 
@@ -73,5 +68,55 @@ impl Store {
         enc.finish()?;
 
         Ok(())
+    }
+}
+
+struct CacheReader<'r, R> {
+    buf: [u8; 8 * 1024],
+    #[cfg(not(feature = "gzip"))]
+    inner: zstd::Decoder<'r, std::io::BufReader<R>>,
+    #[cfg(feature = "gzip")]
+    inner: flate2::read::GzDecoder<R>,
+    index: usize,
+    len: usize,
+}
+
+impl<R: Read + Sized> CacheReader<'_, R> {
+    fn new(r: R) -> std::io::Result<Self> {
+        #[cfg(not(feature = "gzip"))]
+        let mut inner = zstd::Decoder::new(r)?;
+        #[cfg(feature = "gzip")]
+        let mut inner = flate2::read::GzDecoder::new(r);
+
+        let mut buf = [0u8; 8 * 1024];
+        let len = inner.read(&mut buf)?;
+
+        Ok(Self {
+            inner,
+            buf,
+            len,
+            index: 0,
+        })
+    }
+}
+
+impl<R: Read + Sized> Iterator for CacheReader<'_, R> {
+    type Item = u8;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.index >= self.len {
+            self.len = self.inner.read(&mut self.buf).ok()?;
+
+            if self.len == 0 {
+                return None;
+            }
+
+            self.index = 0;
+        }
+
+        let b = self.buf[self.index];
+        self.index += 1;
+        Some(b)
     }
 }

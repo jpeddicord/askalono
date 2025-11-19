@@ -4,11 +4,9 @@
 use std::collections::HashMap;
 
 use anyhow::{format_err, Error};
-use serde::{Deserialize, Serialize};
 
 use crate::{license::LicenseType, license::TextData};
 
-#[derive(Serialize, Deserialize)]
 pub(crate) struct LicenseEntry {
     pub original: TextData,
     pub aliases: Vec<String>,
@@ -36,7 +34,7 @@ pub(crate) struct LicenseEntry {
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default)]
 pub struct Store {
     pub(crate) licenses: HashMap<String, LicenseEntry>,
 }
