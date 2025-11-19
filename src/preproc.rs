@@ -9,7 +9,7 @@ use log::debug;
 use regex::{Regex, Replacer};
 use unicode_normalization::UnicodeNormalization;
 
-type PreprocFn = dyn Fn(Cow<str>) -> Cow<str>;
+type PreprocFn = dyn Fn(Cow<'_, str>) -> Cow<'_, str>;
 
 trait CowRegex {
     fn replace_all_cow<'a, R: Replacer>(&self, text: Cow<'a, str>, replace: R) -> Cow<'a, str>;
@@ -52,7 +52,7 @@ pub const PREPROC_AGGRESSIVE: [&PreprocFn; 8] = [
 pub fn apply_normalizers(text: &str) -> Vec<String> {
     let mut lines = Vec::new();
     for line in text.split('\n') {
-        let mut out: Cow<str> = line.into();
+        let mut out = Cow::from(line);
         for preproc in &PREPROC_NORMALIZE {
             out = preproc(out);
         }
@@ -73,25 +73,25 @@ pub fn apply_aggressive(text: &str) -> String {
 
 // Line-by-line normalizers
 
-fn normalize_unicode(input: Cow<str>) -> Cow<str> {
+fn normalize_unicode(input: Cow<'_, str>) -> Cow<'_, str> {
     input.nfc().collect::<String>().into()
 }
 
-fn remove_junk(input: Cow<str>) -> Cow<str> {
+fn remove_junk(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX: Regex = Regex::new(r"[^\w\s\pP]+").unwrap();
     }
     RX.replace_all_cow(input, "")
 }
 
-fn blackbox_urls(input: Cow<str>) -> Cow<str> {
+fn blackbox_urls(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX: Regex = Regex::new(r"https?://\S+").unwrap();
     }
     RX.replace_all_cow(input, "http://blackboxed/url")
 }
 
-fn normalize_horizontal_whitespace(input: Cow<str>) -> Cow<str> {
+fn normalize_horizontal_whitespace(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         // including slashes here as well
         static ref RX: Regex = Regex::new(r"(?x)[ \t\p{Zs} \\ / \| \x2044 ]+").unwrap();
@@ -99,7 +99,7 @@ fn normalize_horizontal_whitespace(input: Cow<str>) -> Cow<str> {
     RX.replace_all_cow(input, " ")
 }
 
-fn normalize_punctuation(input: Cow<str>) -> Cow<str> {
+fn normalize_punctuation(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX_QUOTES: Regex = Regex::new(r#"["'\p{Pi}\p{Pf}]+"#).unwrap();
         static ref RX_DASH: Regex = Regex::new(r"\p{Pd}+").unwrap();
@@ -118,7 +118,7 @@ fn normalize_punctuation(input: Cow<str>) -> Cow<str> {
     out
 }
 
-fn trim(input: Cow<str>) -> Cow<str> {
+fn trim(input: Cow<'_, str>) -> Cow<'_, str> {
     match input {
         Cow::Borrowed(text) => text.trim().into(),
         Cow::Owned(text) => Cow::Owned(text.trim().to_owned()),
@@ -168,7 +168,7 @@ fn lcs_substr<'a>(f_line: &'a str, s_line: &'a str) -> &'a str {
     trim_byte_adjusted(f_line, prefix_len).trim()
 }
 
-fn remove_common_tokens(input: Cow<str>) -> Cow<str> {
+fn remove_common_tokens(input: Cow<'_, str>) -> Cow<'_, str> {
     let lines: Vec<&str> = input.split('\n').collect();
     let mut l_iter = lines.iter();
 
@@ -227,7 +227,7 @@ fn remove_common_tokens(input: Cow<str>) -> Cow<str> {
         .into()
 }
 
-fn normalize_vertical_whitespace(input: Cow<str>) -> Cow<str> {
+fn normalize_vertical_whitespace(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX_MISC: Regex = Regex::new(r"[\r\n\v\f]").unwrap();
         static ref RX_NUM: Regex = Regex::new(r"\n{3,}").unwrap();
@@ -238,18 +238,18 @@ fn normalize_vertical_whitespace(input: Cow<str>) -> Cow<str> {
     out
 }
 
-fn remove_punctuation(input: Cow<str>) -> Cow<str> {
+fn remove_punctuation(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX: Regex = Regex::new(r"[^\w\s]+").unwrap();
     }
     RX.replace_all_cow(input, "")
 }
 
-fn lowercaseify(input: Cow<str>) -> Cow<str> {
+fn lowercaseify(input: Cow<'_, str>) -> Cow<'_, str> {
     input.to_lowercase().into()
 }
 
-fn remove_title_line(input: Cow<str>) -> Cow<str> {
+fn remove_title_line(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX: Regex = Regex::new(r"^.*license( version \S+)?( copyright.*)?\n\n").unwrap();
     }
@@ -257,7 +257,7 @@ fn remove_title_line(input: Cow<str>) -> Cow<str> {
     RX.replace_all_cow(input, "")
 }
 
-fn remove_copyright_statements(input: Cow<str>) -> Cow<str> {
+fn remove_copyright_statements(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX: Regex = Regex::new(
             r"(?mx)
@@ -286,7 +286,7 @@ fn remove_copyright_statements(input: Cow<str>) -> Cow<str> {
     RX.replace_all_cow(input, "\n\n")
 }
 
-fn collapse_whitespace(input: Cow<str>) -> Cow<str> {
+fn collapse_whitespace(input: Cow<'_, str>) -> Cow<'_, str> {
     lazy_static! {
         static ref RX: Regex = Regex::new(r"\s+").unwrap();
     }
